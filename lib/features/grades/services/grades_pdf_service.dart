@@ -9,11 +9,12 @@ import '../../../../core/models/grade.dart';
 import '../../../../core/models/student.dart';
 
 class GradesPdfService {
-  /// Generates the PDF document for the student's report card.
+  /// Generates the PDF document for the student's report card (Term or Monthly).
   static Future<Uint8List> generateReportCardPdf({
     required Student student,
     required List<SubjectGrade> subjects,
     required int selectedTerm,
+    int? selectedMonth,
   }) async {
     final pdf = pw.Document();
 
@@ -43,23 +44,47 @@ class GradesPdfService {
       }
     }
 
-    // Calculations
-    double totalObtained = 0.0;
+    // Check if generating monthly certificate
+    final bool isMonthly = selectedMonth != null && selectedMonth > 0;
+    final String monthName = selectedMonth == 1
+        ? 'الأول'
+        : (selectedMonth == 2 ? 'الثاني' : 'الثالث');
+    final String termName = selectedTerm == 1 ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني';
+
+    // Detect ministerial grades (الصف التاسع & الصف الثالث الثانوي): 20 + 80 = 100
+    final bool isMinisterial = _isMinisterialGrade(student.grade);
+    final double finalMax = isMinisterial ? 80.0 : 30.0;
+    final double subjectMax = isMinisterial ? 100.0 : 50.0;
+    final double effectiveSubjectMax = isMonthly ? 100.0 : subjectMax;
+
+    // Calculations (Round Half Up to integer for grades, 1 decimal place for percentage)
+    int totalObtained = 0;
     for (final s in subjects) {
       final termData = selectedTerm == 1 ? s.term1 : s.term2;
-      totalObtained += termData.total;
+      if (isMonthly) {
+        final monthData = selectedMonth == 1
+            ? termData.month1
+            : (selectedMonth == 2 ? termData.month2 : termData.month3);
+        totalObtained += _roundHalfUp(monthData.total);
+      } else {
+        final int outcomeRounded = _roundHalfUp(termData.outcome);
+        final int examRounded = _roundHalfUp(termData.termExam);
+        totalObtained += (outcomeRounded + examRounded);
+      }
     }
 
-    final double maxTotal = subjects.length * 50.0;
-    final double overallPercentage = maxTotal > 0 ? (totalObtained / maxTotal) * 100 : 0.0;
+    final int maxTotal = subjects.length * effectiveSubjectMax.toInt();
+    final double overallPercentage = maxTotal > 0 ? (totalObtained / maxTotal) * 100.0 : 0.0;
 
-    final summaryTitle = selectedTerm == 1
-        ? 'المجموع العام لمنتصف العام'
-        : 'المجموع العام لنهاية العام';
+    final summaryTitle = isMonthly
+        ? 'المجموع العام لتقييم الشهر $monthName'
+        : (selectedTerm == 1 ? 'المجموع العام لمنتصف العام' : 'المجموع العام لنهاية العام');
 
-    final reportTitle = selectedTerm == 1
-        ? 'إشعار نتيجة منتصف العام - الفصل الدراسي الأول'
-        : 'إشعار نتيجة نهاية العام - الفصل الدراسي الثاني';
+    final reportTitle = isMonthly
+        ? 'إشعار نتيجة التقييم الشهري - الشهر $monthName ($termName)'
+        : (selectedTerm == 1
+            ? 'إشعار نتيجة منتصف العام - الفصل الدراسي الأول'
+            : 'إشعار نتيجة نهاية العام - الفصل الدراسي الثاني');
 
     final currentDate = intl.DateFormat('yyyy/MM/dd').format(DateTime.now());
 
@@ -259,31 +284,58 @@ class GradesPdfService {
                 // 3. Grades Table (Arranged so Rightmost column is 'المادة' and Leftmost is 'التقدير')
                 pw.Table(
                   border: pw.TableBorder.all(color: borderColor, width: 0.8),
-                  columnWidths: const {
-                    0: pw.FlexColumnWidth(2.0), // التقدير (أقصى اليسار)
-                    1: pw.FlexColumnWidth(2.0), // المجموع (50)
-                    2: pw.FlexColumnWidth(2.0), // النهائي (30)
-                    3: pw.FlexColumnWidth(2.0), // المحصلة (20)
-                    4: pw.FlexColumnWidth(3.8), // المادة (أقصى اليمين)
-                  },
+                  columnWidths: isMonthly
+                      ? const {
+                          0: pw.FlexColumnWidth(1.6), // التقدير (أقصى اليسار)
+                          1: pw.FlexColumnWidth(1.6), // المجموع (100)
+                          2: pw.FlexColumnWidth(1.4), // التحريري (50)
+                          3: pw.FlexColumnWidth(1.1), // الشفهي (10)
+                          4: pw.FlexColumnWidth(1.1), // السلوك (10)
+                          5: pw.FlexColumnWidth(1.2), // المواظبة (15)
+                          6: pw.FlexColumnWidth(1.2), // الواجب (15)
+                          7: pw.FlexColumnWidth(3.4), // المادة (أقصى اليمين)
+                        }
+                      : const {
+                          0: pw.FlexColumnWidth(2.0), // التقدير (أقصى اليسار)
+                          1: pw.FlexColumnWidth(2.0), // المجموع (50)
+                          2: pw.FlexColumnWidth(2.0), // النهائي (30)
+                          3: pw.FlexColumnWidth(2.0), // المحصلة (20)
+                          4: pw.FlexColumnWidth(3.8), // المادة (أقصى اليمين)
+                        },
                   children: [
                     // Table Header
                     pw.TableRow(
                       decoration: const pw.BoxDecoration(
                         color: primaryColor,
                       ),
-                      children: [
-                        _buildTableHeaderCell('التقدير', fontBold),
-                        _buildTableHeaderCell('المجموع (50)', fontBold),
-                        _buildTableHeaderCell('النهائي (30)', fontBold),
-                        _buildTableHeaderCell('المحصلة (20)', fontBold),
-                        _buildTableHeaderCell(
-                          'المادة',
-                          fontBold,
-                          align: pw.TextAlign.right,
-                          alignment: pw.Alignment.centerRight,
-                        ),
-                      ],
+                      children: isMonthly
+                          ? [
+                              _buildTableHeaderCell('التقدير', fontBold),
+                              _buildTableHeaderCell('المجموع (100)', fontBold),
+                              _buildTableHeaderCell('التحريري (50)', fontBold),
+                              _buildTableHeaderCell('الشفهي (10)', fontBold),
+                              _buildTableHeaderCell('السلوك (10)', fontBold),
+                              _buildTableHeaderCell('المواظبة (15)', fontBold),
+                              _buildTableHeaderCell('الواجب (15)', fontBold),
+                              _buildTableHeaderCell(
+                                'المادة',
+                                fontBold,
+                                align: pw.TextAlign.right,
+                                alignment: pw.Alignment.centerRight,
+                              ),
+                            ]
+                          : [
+                              _buildTableHeaderCell('التقدير', fontBold),
+                              _buildTableHeaderCell('المجموع (${subjectMax.toInt()})', fontBold),
+                              _buildTableHeaderCell('النهائي (${finalMax.toInt()})', fontBold),
+                              _buildTableHeaderCell('المحصلة (20)', fontBold),
+                              _buildTableHeaderCell(
+                                'المادة',
+                                fontBold,
+                                align: pw.TextAlign.right,
+                                alignment: pw.Alignment.centerRight,
+                              ),
+                            ],
                     ),
 
                     // Rows
@@ -292,8 +344,70 @@ class GradesPdfService {
                       final sub = entry.value;
                       final termData = selectedTerm == 1 ? sub.term1 : sub.term2;
                       final isEven = idx % 2 == 0;
-                      final appreciation = _getAppreciationText(termData.total);
-                      final appreciationColor = _getAppreciationPdfColor(termData.total);
+
+                      if (isMonthly) {
+                        final monthData = selectedMonth == 1
+                            ? termData.month1
+                            : (selectedMonth == 2 ? termData.month2 : termData.month3);
+                        final int hw = _roundHalfUp(monthData.homework);
+                        final int att = _roundHalfUp(monthData.attendance);
+                        final int beh = _roundHalfUp(monthData.behavior);
+                        final int oral = _roundHalfUp(monthData.oral);
+                        final int wrt = _roundHalfUp(monthData.written);
+                        final int totalInt = _roundHalfUp(monthData.total);
+                        final appreciation = _getAppreciationText(totalInt.toDouble(), 100.0);
+                        final appreciationColor = _getAppreciationPdfColor(totalInt.toDouble(), 100.0);
+
+                        return pw.TableRow(
+                          decoration: pw.BoxDecoration(
+                            color: isEven ? rowAltColor : PdfColors.white,
+                          ),
+                          children: [
+                            _buildTableCell(
+                              appreciation,
+                              fontBold,
+                              color: appreciationColor,
+                            ),
+                            _buildTableCell(
+                              '$totalInt',
+                              fontBold,
+                              color: primaryColor,
+                            ),
+                            _buildTableCell(
+                              '$wrt',
+                              fontRegular,
+                            ),
+                            _buildTableCell(
+                              '$oral',
+                              fontRegular,
+                            ),
+                            _buildTableCell(
+                              '$beh',
+                              fontRegular,
+                            ),
+                            _buildTableCell(
+                              '$att',
+                              fontRegular,
+                            ),
+                            _buildTableCell(
+                              '$hw',
+                              fontRegular,
+                            ),
+                            _buildTableCell(
+                              sub.subjectName,
+                              fontBold,
+                              align: pw.TextAlign.right,
+                              alignment: pw.Alignment.centerRight,
+                            ),
+                          ],
+                        );
+                      }
+
+                      final int outcomeInt = _roundHalfUp(termData.outcome);
+                      final int examInt = _roundHalfUp(termData.termExam);
+                      final int totalInt = outcomeInt + examInt;
+                      final appreciation = _getAppreciationText(totalInt.toDouble(), subjectMax);
+                      final appreciationColor = _getAppreciationPdfColor(totalInt.toDouble(), subjectMax);
 
                       return pw.TableRow(
                         decoration: pw.BoxDecoration(
@@ -306,16 +420,16 @@ class GradesPdfService {
                             color: appreciationColor,
                           ),
                           _buildTableCell(
-                            termData.total.toStringAsFixed(1).replaceAll('.0', ''),
+                            '$totalInt',
                             fontBold,
                             color: primaryColor,
                           ),
                           _buildTableCell(
-                            termData.termExam.toStringAsFixed(1).replaceAll('.0', ''),
+                            '$examInt',
                             fontRegular,
                           ),
                           _buildTableCell(
-                            termData.outcome.toStringAsFixed(1).replaceAll('.0', ''),
+                            '$outcomeInt',
                             fontRegular,
                           ),
                           _buildTableCell(
@@ -353,7 +467,7 @@ class GradesPdfService {
                           ),
                           pw.SizedBox(height: 3),
                           pw.Text(
-                            '${totalObtained.toStringAsFixed(1).replaceAll('.0', '')} / ${maxTotal.toStringAsFixed(0)}',
+                            '$totalObtained / $maxTotal',
                             textDirection: pw.TextDirection.ltr,
                             style: pw.TextStyle(
                               font: fontBold,
@@ -500,8 +614,28 @@ class GradesPdfService {
     );
   }
 
-  static String _getAppreciationText(double totalOutOf50) {
-    final double percentage = totalOutOf50 * 2;
+  static bool _isMinisterialGrade(String grade) {
+    final norm = grade
+        .trim()
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي');
+    return norm.contains('تاسع') ||
+        norm.contains('ثالث ثانوي') ||
+        norm.contains('الثالث الثانوي') ||
+        norm.contains('الثالث ثانوي') ||
+        norm.contains('ثالث الثانوي');
+  }
+
+  static int _roundHalfUp(double value) {
+    if (value < 0) return -((value.abs() + 0.5 + 1e-9).floor());
+    return (value + 0.5 + 1e-9).floor();
+  }
+
+  static String _getAppreciationText(double total, double maxPerSubject) {
+    final double percentage = maxPerSubject > 0 ? (total / maxPerSubject) * 100.0 : 0.0;
     if (percentage >= 90) return 'ممتاز';
     if (percentage >= 80) return 'جيد جداً';
     if (percentage >= 65) return 'جيد';
@@ -509,8 +643,8 @@ class GradesPdfService {
     return 'ضعيف';
   }
 
-  static PdfColor _getAppreciationPdfColor(double totalOutOf50) {
-    final double percentage = totalOutOf50 * 2;
+  static PdfColor _getAppreciationPdfColor(double total, double maxPerSubject) {
+    final double percentage = maxPerSubject > 0 ? (total / maxPerSubject) * 100.0 : 0.0;
     if (percentage >= 90) return const PdfColor.fromInt(0xFF059669);
     if (percentage >= 80) return const PdfColor.fromInt(0xFF0284C7);
     if (percentage >= 65) return const PdfColor.fromInt(0xFFD97706);
@@ -523,15 +657,22 @@ class GradesPdfService {
     required Student student,
     required List<SubjectGrade> subjects,
     required int selectedTerm,
+    int? selectedMonth,
   }) async {
     final pdfBytes = await generateReportCardPdf(
       student: student,
       subjects: subjects,
       selectedTerm: selectedTerm,
+      selectedMonth: selectedMonth,
     );
 
-    final termSuffix = selectedTerm == 1 ? 'الفصل_الأول' : 'الفصل_الثاني';
-    final fileName = 'اشعار_${termSuffix}_${student.name.replaceAll(' ', '_')}.pdf';
+    final String scopeSuffix;
+    if (selectedMonth != null && selectedMonth > 0) {
+      scopeSuffix = 'الشهر_${selectedMonth}_${selectedTerm == 1 ? 'ف1' : 'ف2'}';
+    } else {
+      scopeSuffix = selectedTerm == 1 ? 'الفصل_الأول' : 'الفصل_الثاني';
+    }
+    final fileName = 'اشعار_${scopeSuffix}_${student.name.replaceAll(' ', '_')}.pdf';
 
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdfBytes,
@@ -544,15 +685,22 @@ class GradesPdfService {
     required Student student,
     required List<SubjectGrade> subjects,
     required int selectedTerm,
+    int? selectedMonth,
   }) async {
     final pdfBytes = await generateReportCardPdf(
       student: student,
       subjects: subjects,
       selectedTerm: selectedTerm,
+      selectedMonth: selectedMonth,
     );
 
-    final termSuffix = selectedTerm == 1 ? 'الفصل_الأول' : 'الفصل_الثاني';
-    final fileName = 'اشعار_${termSuffix}_${student.name.replaceAll(' ', '_')}.pdf';
+    final String scopeSuffix;
+    if (selectedMonth != null && selectedMonth > 0) {
+      scopeSuffix = 'الشهر_${selectedMonth}_${selectedTerm == 1 ? 'ف1' : 'ف2'}';
+    } else {
+      scopeSuffix = selectedTerm == 1 ? 'الفصل_الأول' : 'الفصل_الثاني';
+    }
+    final fileName = 'اشعار_${scopeSuffix}_${student.name.replaceAll(' ', '_')}.pdf';
 
     await Printing.sharePdf(
       bytes: pdfBytes,

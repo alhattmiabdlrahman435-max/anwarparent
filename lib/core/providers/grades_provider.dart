@@ -159,11 +159,13 @@ class Grades extends _$Grades {
     try {
       final dio = ref.read(apiClientProvider);
 
+      bool anyApiSuccess = false;
       final results = await Future.wait(
         kidsToFetch.map((kid) async {
           try {
             final response = await dio.get('grades/detailed/${kid.id}');
             if (response.data != null && response.data['success'] == true) {
+              anyApiSuccess = true;
               final List<dynamic> list = response.data['grades'] ?? [];
 
               // Save fresh response to local cache
@@ -208,7 +210,7 @@ class Grades extends _$Grades {
       if (ref.read(currentParentProvider).id != parentId) return;
 
       final freshFetchedGrades = results.expand((grades) => grades).toList();
-      if (freshFetchedGrades.isNotEmpty) {
+      if (anyApiSuccess || freshFetchedGrades.isNotEmpty) {
         if (targetStudentId != null && targetStudentId.isNotEmpty) {
           // Merge targeted fresh grades with existing state for other kids
           final remaining = state.where((g) => g.studentId != targetStudentId).toList();

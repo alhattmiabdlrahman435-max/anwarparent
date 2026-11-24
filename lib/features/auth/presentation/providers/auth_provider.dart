@@ -15,6 +15,7 @@ import '../../../../core/providers/finance_provider.dart';
 import '../../../../core/providers/notifications_provider.dart';
 
 import '../../../../core/services/badge_service.dart';
+import '../../../../core/services/cache_service.dart';
 
 part 'auth_provider.g.dart';
 
@@ -188,6 +189,13 @@ class Auth extends _$Auth {
         await BadgeService.clearBadge();
       } catch (e) {
         debugPrint('Error clearing badge: $e');
+      }
+
+      // Clear local SharedPreferences cache on logout to prevent cross-user/cross-year leakage (DEC-07)
+      try {
+        await CacheService.clearAllCache();
+      } catch (e) {
+        debugPrint('Error clearing local cache on logout: $e');
       }
 
       // Always delete local token and set auth state to false (logged out)

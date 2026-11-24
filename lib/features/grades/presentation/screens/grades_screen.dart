@@ -21,6 +21,7 @@ class GradesScreen extends ConsumerStatefulWidget {
 class _GradesScreenState extends ConsumerState<GradesScreen> {
   int _selectedTerm = 1;
   int _viewMode = 0; // 0: تفصيل المواد, 1: إشعار النتيجة
+  int? _selectedReportMonth; // null = الفصل كامل (منتصف/نهاية العام), 1 = الشهر الأول, 2 = الشهر الثاني, 3 = الشهر الثالث
   bool _isGeneratingPdf = false;
 
   Future<void> _exportPdfReport({
@@ -37,12 +38,14 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           student: student,
           subjects: subjects,
           selectedTerm: _selectedTerm,
+          selectedMonth: _selectedReportMonth,
         );
       } else {
         await GradesPdfService.printOrSharePdf(
           student: student,
           subjects: subjects,
           selectedTerm: _selectedTerm,
+          selectedMonth: _selectedReportMonth,
         );
       }
     } catch (e) {
@@ -758,21 +761,39 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     final primaryColor = const Color(0xFF062A5A);
     final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
 
-    // Calculate totals for selected Term
+    final bool isMonthly = _selectedReportMonth != null;
+    final int? monthNum = _selectedReportMonth;
+
+    // Calculate totals for selected Term or Month
     double totalObtained = 0.0;
     final int subjectCount = subjects.length;
 
     for (final s in subjects) {
       final termData = _selectedTerm == 1 ? s.term1 : s.term2;
-      totalObtained += termData.total;
+      if (isMonthly) {
+        final mData = monthNum == 1
+            ? termData.month1
+            : monthNum == 2
+                ? termData.month2
+                : termData.month3;
+        totalObtained += mData.total;
+      } else {
+        totalObtained += termData.total;
+      }
     }
 
-    final double maxTotal = subjectCount * 50.0;
+    final double maxTotal = isMonthly ? (subjectCount * 100.0) : (subjectCount * 50.0);
     final double overallPercentage = maxTotal > 0 ? (totalObtained / maxTotal) * 100 : 0.0;
 
-    final reportTitle = _selectedTerm == 1
-        ? 'إشعار نتيجة منتصف العام - الفصل الدراسي الأول'
-        : 'إشعار نتيجة نهاية العام - الفصل الدراسي الثاني';
+    final String reportTitle = isMonthly
+        ? (monthNum == 1
+            ? 'إشعار درجات الشهر الأول - الفصل الدراسي $_selectedTerm'
+            : monthNum == 2
+                ? 'إشعار درجات الشهر الثاني - الفصل الدراسي $_selectedTerm'
+                : 'إشعار درجات الشهر الثالث - الفصل الدراسي $_selectedTerm')
+        : (_selectedTerm == 1
+            ? 'إشعار نتيجة منتصف العام - الفصل الدراسي الأول'
+            : 'إشعار نتيجة نهاية العام - الفصل الدراسي الثاني');
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -853,6 +874,24 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           ),
           const SizedBox(height: 12),
 
+          // Report Scope Filter Chips (منتصف العام vs الأشهر 1، 2، 3)
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                _buildReportScopeChip(label: 'إشعار الفصل', monthValue: null, isDark: isDark),
+                _buildReportScopeChip(label: 'الشهر 1', monthValue: 1, isDark: isDark),
+                _buildReportScopeChip(label: 'الشهر 2', monthValue: 2, isDark: isDark),
+                _buildReportScopeChip(label: 'الشهر 3', monthValue: 3, isDark: isDark),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // Action Button: Single prominent primary download PDF button
           SizedBox(
             width: double.infinity,
@@ -877,9 +916,11 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               label: Text(
                 _isGeneratingPdf
                     ? 'جارٍ تجهيز ملف PDF...'
-                    : (_selectedTerm == 1
-                        ? 'تحميل إشعار نتيجة (الفصل الدراسي الأول) PDF'
-                        : 'تحميل إشعار نتيجة (الفصل الدراسي الثاني) PDF'),
+                    : (isMonthly
+                        ? 'تحميل إشعار درجات الشهر ($monthNum) PDF'
+                        : (_selectedTerm == 1
+                            ? 'تحميل إشعار نتيجة (الفصل الدراسي الأول) PDF'
+                            : 'تحميل إشعار نتيجة (الفصل الدراسي الثاني) PDF')),
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
@@ -949,148 +990,11 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Table Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              color: primaryColor,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(12),
-                topRight: Radius.circular(12),
-              ),
-            ),
-            child: const Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'المادة',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'المحصلة (20)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'النهائي (30)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'المجموع (50)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'التقدير',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // Dynamic Grades Table (Monthly Breakdown vs Term Summary)
+          isMonthly
+              ? _buildMonthlyGradesTable(subjects: subjects, monthNum: monthNum!, isDark: isDark, primaryColor: primaryColor, borderColor: borderColor, textColor: textColor)
+              : _buildTermGradesTable(subjects: subjects, isDark: isDark, primaryColor: primaryColor, borderColor: borderColor, textColor: textColor),
 
-          // Table Rows
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: borderColor),
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(12),
-                bottomRight: Radius.circular(12),
-              ),
-            ),
-            child: Column(
-              children: subjects.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final sub = entry.value;
-                final termData = _selectedTerm == 1 ? sub.term1 : sub.term2;
-                final isEven = idx % 2 == 0;
-                final rowBg = isEven
-                    ? (isDark ? Colors.white.withValues(alpha: 0.02) : Colors.grey.withValues(alpha: 0.03))
-                    : Colors.transparent;
-                final appreciation = _getGradeAppreciation(termData.total);
-                final appreciationColor = _getGradeAppreciationColor(termData.total, isDark);
-
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: rowBg,
-                    border: idx < subjects.length - 1
-                        ? Border(bottom: BorderSide(color: borderColor.withValues(alpha: 0.5)))
-                        : null,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          sub.subjectName,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          termData.outcome.toStringAsFixed(1).replaceAll('.0', ''),
-                          textAlign: TextAlign.center,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          termData.termExam.toStringAsFixed(1).replaceAll('.0', ''),
-                          textAlign: TextAlign.center,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          termData.total.toStringAsFixed(1).replaceAll('.0', ''),
-                          textAlign: TextAlign.center,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: primaryColor,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          appreciation,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: appreciationColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
           const SizedBox(height: 16),
 
           // Total Summary Card
@@ -1113,7 +1017,9 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _selectedTerm == 1 ? 'المجموع العام لمنتصف العام' : 'المجموع العام لنهاية العام',
+                      isMonthly
+                          ? 'المجموع العام للشهر ($monthNum)'
+                          : (_selectedTerm == 1 ? 'المجموع العام لمنتصف العام' : 'المجموع العام لنهاية العام'),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -1175,6 +1081,258 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
           ),
 
         ],
+      ),
+    );
+  }
+
+  Widget _buildReportScopeChip({
+    required String label,
+    required int? monthValue,
+    required bool isDark,
+  }) {
+    final isSelected = _selectedReportMonth == monthValue;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedReportMonth = monthValue;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? const Color(0xFF062A5A)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF062A5A).withValues(alpha: 0.25),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+              color: isSelected ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF475569)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTermGradesTable({
+    required List<SubjectGrade> subjects,
+    required bool isDark,
+    required Color primaryColor,
+    required Color borderColor,
+    required Color textColor,
+  }) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: primaryColor,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(12),
+              topRight: Radius.circular(12),
+            ),
+          ),
+          child: const Row(
+            children: [
+              Expanded(flex: 3, child: Text('المادة', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white))),
+              Expanded(flex: 2, child: Text('المحصلة (20)', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white))),
+              Expanded(flex: 2, child: Text('النهائي (30)', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white))),
+              Expanded(flex: 2, child: Text('المجموع (50)', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white))),
+              Expanded(flex: 2, child: Text('التقدير', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white))),
+            ],
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: borderColor),
+            borderRadius: const BorderRadius.only(
+              bottomLeft: Radius.circular(12),
+              bottomRight: Radius.circular(12),
+            ),
+          ),
+          child: Column(
+            children: subjects.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final sub = entry.value;
+              final termData = _selectedTerm == 1 ? sub.term1 : sub.term2;
+              final isEven = idx % 2 == 0;
+              final rowBg = isEven
+                  ? (isDark ? Colors.white.withValues(alpha: 0.02) : Colors.grey.withValues(alpha: 0.03))
+                  : Colors.transparent;
+              final appreciation = _getGradeAppreciation(termData.total);
+              final appreciationColor = _getGradeAppreciationColor(termData.total, isDark);
+
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                decoration: BoxDecoration(
+                  color: rowBg,
+                  border: idx < subjects.length - 1
+                      ? Border(bottom: BorderSide(color: borderColor.withValues(alpha: 0.5)))
+                      : null,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Text(sub.subjectName, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(termData.outcome.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(termData.termExam.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(termData.total.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: primaryColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(appreciation, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: appreciationColor)),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMonthlyGradesTable({
+    required List<SubjectGrade> subjects,
+    required int monthNum,
+    required bool isDark,
+    required Color primaryColor,
+    required Color borderColor,
+    required Color textColor,
+  }) {
+    // 8-Column Monthly Breakdown with horizontal scroll support for comfortable reading
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 520),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(12),
+                  topRight: Radius.circular(12),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  SizedBox(width: 95, child: Text('المادة', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 60, child: Text('واجب (15)', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 65, child: Text('مواظبة (15)', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 60, child: Text('سلوك (10)', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 60, child: Text('شفهي (10)', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 70, child: Text('تحريري (50)', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 65, child: Text('المجموع', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                  SizedBox(width: 55, child: Text('التقدير', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white))),
+                ],
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: borderColor),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(12),
+                  bottomRight: Radius.circular(12),
+                ),
+              ),
+              child: Column(
+                children: subjects.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final sub = entry.value;
+                  final termData = _selectedTerm == 1 ? sub.term1 : sub.term2;
+                  final mData = monthNum == 1
+                      ? termData.month1
+                      : monthNum == 2
+                          ? termData.month2
+                          : termData.month3;
+
+                  final isEven = idx % 2 == 0;
+                  final rowBg = isEven
+                      ? (isDark ? Colors.white.withValues(alpha: 0.02) : Colors.grey.withValues(alpha: 0.03))
+                      : Colors.transparent;
+
+                  // 100-scale appreciation
+                  final appreciation = _getGradeAppreciation(mData.total / 2.0);
+                  final appreciationColor = _getGradeAppreciationColor(mData.total / 2.0, isDark);
+
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: rowBg,
+                      border: idx < subjects.length - 1
+                          ? Border(bottom: BorderSide(color: borderColor.withValues(alpha: 0.5)))
+                          : null,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 95,
+                          child: Text(sub.subjectName, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor), overflow: TextOverflow.ellipsis),
+                        ),
+                        SizedBox(
+                          width: 60,
+                          child: Text(mData.homework.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
+                        ),
+                        SizedBox(
+                          width: 65,
+                          child: Text(mData.attendance.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
+                        ),
+                        SizedBox(
+                          width: 60,
+                          child: Text(mData.behavior.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
+                        ),
+                        SizedBox(
+                          width: 60,
+                          child: Text(mData.oral.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
+                        ),
+                        SizedBox(
+                          width: 70,
+                          child: Text(mData.written.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
+                        ),
+                        SizedBox(
+                          width: 65,
+                          child: Text(mData.total.toStringAsFixed(1).replaceAll('.0', ''), textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: primaryColor)),
+                        ),
+                        SizedBox(
+                          width: 55,
+                          child: Text(appreciation, textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: appreciationColor)),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
