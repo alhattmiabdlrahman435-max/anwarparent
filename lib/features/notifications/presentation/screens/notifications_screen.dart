@@ -11,6 +11,7 @@ import '../../../../core/extensions/localization_extension.dart';
 import '../../../../core/providers/notifications_provider.dart';
 import '../../../../core/models/app_notification.dart';
 import '../../../../core/providers/children_provider.dart';
+import '../../../../core/providers/grades_provider.dart';
 import '../../../../core/models/student.dart';
 import '../notification_presentation.dart';
 
@@ -54,6 +55,59 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       _loadMore();
     }
     return false;
+  }
+
+  bool _isGradeNotification(AppNotification notif) {
+    return notif.source == 'grades' ||
+        notif.type == 'grade' ||
+        notif.type == 'grades' ||
+        notif.type.startsWith('grade_published:');
+  }
+
+  void _openGradeNotification(BuildContext context, AppNotification notif) {
+    if (!notif.isRead) {
+      ref.read(notificationsProvider.notifier).markAsRead(notif.id);
+    }
+
+    // تحديد الابن المستهدف بالإشعار تلقائياً إن وجد
+    final children = ref.read(childrenProvider);
+    if (notif.targetId != null && notif.targetId!.isNotEmpty) {
+      final matched = children.where((c) => c.id == notif.targetId).firstOrNull;
+      if (matched != null) {
+        ref.read(currentChildProvider.notifier).setChild(matched);
+      }
+    }
+
+    // تحليل نوع الإشعار: grade_published:term1:m1[:bilingual_2up|detailed|compact]
+    int term = 1;
+    String monthParam = 'final';
+    String formatParam = 'bilingual_2up';
+
+    if (notif.type.startsWith('grade_published:')) {
+      final parts = notif.type.split(':');
+      if (parts.length >= 2) {
+        if (parts[1] == 'term2') term = 2;
+      }
+      if (parts.length >= 3) {
+        final scope = parts[2];
+        if (scope == 'm1') {
+          monthParam = '1';
+        } else if (scope == 'm2') {
+          monthParam = '2';
+        } else if (scope == 'm3') {
+          monthParam = '3';
+        } else {
+          monthParam = 'final';
+        }
+      }
+      if (parts.length >= 4 && parts[3].isNotEmpty) {
+        formatParam = parts[3];
+      }
+    }
+
+    // تحديث الدرجات من الخادم ثم الانتقال مباشرة إلى إشعار النتيجة
+    ref.read(gradesProvider.notifier).refresh();
+    context.push('/grades?term=$term&month=$monthParam&view=1&format=$formatParam');
   }
 
   void _checkAndOpenInitial(List<AppNotification> list, bool isDark) {
@@ -234,7 +288,34 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 ),
               ],
 
-              const SizedBox(height: 20),
+              // Open Grade Result Notice Button (for grade notifications)
+              if (_isGradeNotification(notif)) ...[
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _openGradeNotification(context, notif);
+                  },
+                  icon: const Icon(CupertinoIcons.chart_bar_alt_fill, size: 18),
+                  label: const Text(
+                    'فتح كشف النتيجة وتفاصيل الدرجات',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'GoogleSans',
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    elevation: 0,
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 14),
 
               // Close Button
               ElevatedButton(
@@ -422,6 +503,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 }
                                 final day = DateFormat('yyyy-MM-dd').format(notif.createdAt.toLocal());
                                 context.push('/assignments?aid=$aid&date=$day');
+                                return;
+                              }
+                              // إشعار درجات/نتيجة: يفتح كشف النتيجة مباشرة للطالب والفترة المرسلة
+                              if (_isGradeNotification(notif)) {
+                                _openGradeNotification(context, notif);
                                 return;
                               }
                               _showNotificationDetails(context, notif, isDark);

@@ -57,9 +57,14 @@ class GradesPdfService {
     final double subjectMax = isMinisterial ? 100.0 : 50.0;
     final double effectiveSubjectMax = isMonthly ? 100.0 : subjectMax;
 
+    final visibleSubjects = subjects.where((s) => isMonthly ? s.showInGradeSheet : s.showInCertificate).toList();
+    final numericSubjects = visibleSubjects.where((s) => !s.isDescriptive).toList();
+    final descriptiveSubjects = visibleSubjects.where((s) => s.isDescriptive).toList();
+
     // Calculations (Round Half Up to integer for grades, 1 decimal place for percentage)
     int totalObtained = 0;
-    for (final s in subjects) {
+    bool hasIncompleteBasic = false;
+    for (final s in numericSubjects) {
       final termData = selectedTerm == 1 ? s.term1 : s.term2;
       if (isMonthly) {
         final monthData = selectedMonth == 1
@@ -67,14 +72,18 @@ class GradesPdfService {
             : (selectedMonth == 2 ? termData.month2 : termData.month3);
         totalObtained += _roundHalfUp(monthData.total);
       } else {
+        if (termData.termExam == null) {
+          hasIncompleteBasic = true;
+          continue;
+        }
         final int outcomeRounded = _roundHalfUp(termData.outcome);
-        final int examRounded = _roundHalfUp(termData.termExam);
+        final int examRounded = _roundHalfUp(termData.termExam!);
         totalObtained += (outcomeRounded + examRounded);
       }
     }
 
-    final int maxTotal = subjects.length * effectiveSubjectMax.toInt();
-    final double overallPercentage = maxTotal > 0 ? (totalObtained / maxTotal) * 100.0 : 0.0;
+    final int maxTotal = numericSubjects.length * effectiveSubjectMax.toInt();
+    final double overallPercentage = (!hasIncompleteBasic && maxTotal > 0) ? (totalObtained / maxTotal) * 100.0 : 0.0;
 
     final summaryTitle = isMonthly
         ? 'المجموع العام لتقييم الشهر $monthName'
@@ -338,8 +347,8 @@ class GradesPdfService {
                             ],
                     ),
 
-                    // Rows
-                    ...subjects.asMap().entries.map((entry) {
+                    // Basic Subject Rows Only (Descriptive subjects are rendered in merged-row footer table below)
+                    ...numericSubjects.asMap().entries.map((entry) {
                       final idx = entry.key;
                       final sub = entry.value;
                       final termData = selectedTerm == 1 ? sub.term1 : sub.term2;
@@ -403,11 +412,16 @@ class GradesPdfService {
                         );
                       }
 
+                      final bool isIncomplete = termData.termExam == null;
                       final int outcomeInt = _roundHalfUp(termData.outcome);
-                      final int examInt = _roundHalfUp(termData.termExam);
-                      final int totalInt = outcomeInt + examInt;
-                      final appreciation = _getAppreciationText(totalInt.toDouble(), subjectMax);
-                      final appreciationColor = _getAppreciationPdfColor(totalInt.toDouble(), subjectMax);
+                      final int? examInt = isIncomplete ? null : _roundHalfUp(termData.termExam!);
+                      final int? totalInt = examInt != null ? (outcomeInt + examInt) : null;
+                      final appreciation = isIncomplete
+                          ? 'غير مكتملة الرصد'
+                          : _getAppreciationText(totalInt!.toDouble(), subjectMax);
+                      final appreciationColor = isIncomplete
+                          ? PdfColors.orange700
+                          : _getAppreciationPdfColor(totalInt!.toDouble(), subjectMax);
 
                       return pw.TableRow(
                         decoration: pw.BoxDecoration(
@@ -420,12 +434,12 @@ class GradesPdfService {
                             color: appreciationColor,
                           ),
                           _buildTableCell(
-                            '$totalInt',
+                            totalInt != null ? '$totalInt' : '—',
                             fontBold,
                             color: primaryColor,
                           ),
                           _buildTableCell(
-                            '$examInt',
+                            examInt != null ? '$examInt' : 'لم يُرصد',
                             fontRegular,
                           ),
                           _buildTableCell(
@@ -443,6 +457,46 @@ class GradesPdfService {
                     }),
                   ],
                 ),
+                // Merged Descriptive Subject Rows at the bottom (matching official reference layout, zero numeric columns)
+                if (descriptiveSubjects.isNotEmpty)
+                  pw.Table(
+                    border: const pw.TableBorder(
+                      left: pw.BorderSide(color: borderColor, width: 0.8),
+                      right: pw.BorderSide(color: borderColor, width: 0.8),
+                      bottom: pw.BorderSide(color: borderColor, width: 0.8),
+                      horizontalInside: pw.BorderSide(color: borderColor, width: 0.8),
+                      verticalInside: pw.BorderSide(color: borderColor, width: 0.8),
+                    ),
+                    columnWidths: isMonthly
+                        ? const {
+                            0: pw.FlexColumnWidth(9.2), // Merged across all 7 columns
+                            1: pw.FlexColumnWidth(3.4), // Subject Name (Rightmost)
+                          }
+                        : const {
+                            0: pw.FlexColumnWidth(8.0), // Merged across all 4 columns
+                            1: pw.FlexColumnWidth(3.8), // Subject Name (Rightmost)
+                          },
+                    children: descriptiveSubjects.map((sub) {
+                      final termData = selectedTerm == 1 ? sub.term1 : sub.term2;
+                      final descVal = (termData.descriptiveGrade ?? '').trim();
+                      return pw.TableRow(
+                        decoration: const pw.BoxDecoration(color: rowAltColor),
+                        children: [
+                          _buildTableCell(
+                            descVal.isNotEmpty ? descVal : 'لم يُرصد',
+                            fontBold,
+                            color: descVal.isNotEmpty ? const PdfColor.fromInt(0xFF059669) : PdfColors.grey700,
+                          ),
+                          _buildTableCell(
+                            sub.subjectName,
+                            fontBold,
+                            align: pw.TextAlign.right,
+                            alignment: pw.Alignment.centerRight,
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
                 pw.SizedBox(height: 14),
 
                 // 4. Total Summary Box
@@ -467,8 +521,8 @@ class GradesPdfService {
                           ),
                           pw.SizedBox(height: 3),
                           pw.Text(
-                            '$totalObtained / $maxTotal',
-                            textDirection: pw.TextDirection.ltr,
+                            hasIncompleteBasic ? 'غير مكتملة الرصد' : '$totalObtained / $maxTotal',
+                            textDirection: hasIncompleteBasic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
                             style: pw.TextStyle(
                               font: fontBold,
                               fontSize: 17,

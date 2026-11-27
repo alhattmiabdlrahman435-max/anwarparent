@@ -73,8 +73,19 @@ void _navigateByNotificationType(String type, {String? id, String? routeOverride
     'finance': '/fees',
   };
   var route = routeOverride ?? typeToRoute[type] ?? '/notifications';
-  if (route == '/notifications' && id != null && id.isNotEmpty) {
-    route = '/notifications?id=' + id;
+  if (type.startsWith('grade')) {
+    var term = 'term1';
+    var month = 'm1';
+    var format = '';
+    final parts = type.split(':');
+    for (final p in parts) {
+      if (p == 'term1' || p == 'term2') term = p;
+      if (p == 'm1' || p == 'm2' || p == 'm3' || p == 'midyear' || p == 'yearly') month = p;
+      if (p == 'bilingual_2up' || p == 'detailed' || p == 'compact') format = p;
+    }
+    route = '/grades?term=$term&month=$month&view=1${format.isNotEmpty ? '&format=$format' : ''}';
+  } else if (route == '/notifications' && id != null && id.isNotEmpty) {
+    route = '/notifications?id=$id';
   }
   // إشعار واجب: يفتح صفحة الواجبات على يوم الواجب ويعرض الواجب نفسه
   // id بصيغة "رقم الواجب@التاريخ" (من الخادم) أو رقم نسخة الطالب (من التذكير)
@@ -321,6 +332,12 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
     //  edits/deletions from the dashboard would not appear)
     ref.read(notificationsProvider.notifier).refresh();
 
+    if (type.startsWith('grade')) {
+      ref.invalidate(gradesProvider);
+      ref.read(gradesProvider.notifier).refresh();
+      return;
+    }
+
     switch (type) {
       case 'attendance':
       case 'absence':
@@ -329,12 +346,7 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
         break;
       case 'assignment':
       case 'assignments':
-        // invalidate وحده يُرجع القائمة المخزنة لنفس ولي الأمر؛ نعيد الجلب فعلياً
         ref.read(assignmentsProvider.notifier).refresh();
-        break;
-      case 'grade':
-      case 'grades':
-        ref.invalidate(gradesProvider);
         break;
       case 'exam_schedule':
       case 'exams':

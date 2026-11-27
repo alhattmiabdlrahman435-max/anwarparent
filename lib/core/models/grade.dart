@@ -22,20 +22,24 @@ class TermGrade {
   final MonthlyGrade month1;
   final MonthlyGrade month2;
   final MonthlyGrade month3;
-  final double termExam; // out of 30
+  final double? termExam; // null = not recorded yet
+  final String? descriptiveGrade;
 
   const TermGrade({
     required this.month1,
     required this.month2,
     required this.month3,
     required this.termExam,
+    this.descriptiveGrade,
   });
+
+  bool get isFinalRecorded => termExam != null;
 
   // Calculate the outcome out of 20 (sum of 3 months divided by 15)
   double get outcome => (month1.total + month2.total + month3.total) / 15.0;
 
   // Calculate the total term grade out of 50
-  double get total => outcome + termExam;
+  double get total => outcome + (termExam ?? 0.0);
 }
 
 class SubjectGrade {
@@ -43,6 +47,9 @@ class SubjectGrade {
   final String studentId;
   final String subjectName;
   final String iconName;
+  final String subjectType; // 'basic' | 'descriptive'
+  final bool showInGradeSheet;
+  final bool showInCertificate;
   final TermGrade term1;
   final TermGrade term2;
 
@@ -51,9 +58,14 @@ class SubjectGrade {
     required this.studentId,
     required this.subjectName,
     required this.iconName,
+    this.subjectType = 'basic',
+    this.showInGradeSheet = true,
+    this.showInCertificate = true,
     required this.term1,
     required this.term2,
   });
+
+  bool get isDescriptive => subjectType == 'descriptive';
 
   // Yearly total out of 100
   double get yearlyTotal => term1.total + term2.total;

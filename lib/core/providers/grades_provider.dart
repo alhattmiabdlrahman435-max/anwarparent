@@ -120,6 +120,11 @@ class Grades extends _$Grades {
           grouped.forEach((subjectId, records) {
             final firstRecord = records.first;
             final subjectName = firstRecord['subject']?['name_ar'] ?? '';
+            final subjectType = firstRecord['subject_type']?.toString() ??
+                firstRecord['subject']?['default_type']?.toString() ??
+                'basic';
+            final showInGradeSheet = firstRecord['show_in_grade_sheet'] != false;
+            final showInCertificate = firstRecord['show_in_certificate'] != false;
             final iconName = _getIconForSubject(subjectName);
             final term1Grade = _buildTermGrade(records, 'term1');
             final term2Grade = _buildTermGrade(records, 'term2');
@@ -130,6 +135,9 @@ class Grades extends _$Grades {
                 studentId: kid.id,
                 subjectName: subjectName,
                 iconName: iconName,
+                subjectType: subjectType,
+                showInGradeSheet: showInGradeSheet,
+                showInCertificate: showInCertificate,
                 term1: term1Grade,
                 term2: term2Grade,
               ),
@@ -182,6 +190,11 @@ class Grades extends _$Grades {
               grouped.forEach((subjectId, records) {
                 final firstRecord = records.first;
                 final subjectName = firstRecord['subject']?['name_ar'] ?? '';
+                final subjectType = firstRecord['subject_type']?.toString() ??
+                    firstRecord['subject']?['default_type']?.toString() ??
+                    'basic';
+                final showInGradeSheet = firstRecord['show_in_grade_sheet'] != false;
+                final showInCertificate = firstRecord['show_in_certificate'] != false;
                 final iconName = _getIconForSubject(subjectName);
                 final term1Grade = _buildTermGrade(records, 'term1');
                 final term2Grade = _buildTermGrade(records, 'term2');
@@ -192,6 +205,9 @@ class Grades extends _$Grades {
                     studentId: kid.id,
                     subjectName: subjectName,
                     iconName: iconName,
+                    subjectType: subjectType,
+                    showInGradeSheet: showInGradeSheet,
+                    showInCertificate: showInCertificate,
                     term1: term1Grade,
                     term2: term2Grade,
                   ),
@@ -250,11 +266,21 @@ class Grades extends _$Grades {
     final m3 = termRecords.firstWhere((r) => r['month'] == 'm3', orElse: () => null);
     final finalExamRecord = termRecords.firstWhere((r) => r['month'] == 'final', orElse: () => null);
 
+    final rawExam = finalExamRecord?['final_exam'];
+    final double? parsedExam = rawExam == null ? null : double.tryParse(rawExam.toString());
+    final dynamic anyDescRecord = finalExamRecord ??
+        termRecords.firstWhere(
+          (r) => (r['descriptive_grade']?.toString().trim().isNotEmpty ?? false),
+          orElse: () => null,
+        );
+    final String? descGrade = anyDescRecord?['descriptive_grade']?.toString();
+
     return TermGrade(
       month1: _buildMonthlyGrade('المحصلة الأولى', m1),
       month2: _buildMonthlyGrade('المحصلة الثانية', m2),
       month3: _buildMonthlyGrade('المحصلة الثالثة', m3),
-      termExam: finalExamRecord != null ? (double.tryParse(finalExamRecord['final_exam']?.toString() ?? '0') ?? 0.0) : 0.0,
+      termExam: parsedExam,
+      descriptiveGrade: (descGrade != null && descGrade.trim().isNotEmpty) ? descGrade.trim() : null,
     );
   }
 

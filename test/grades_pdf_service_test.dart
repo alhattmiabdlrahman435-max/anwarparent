@@ -46,4 +46,58 @@ void main() {
     final header = String.fromCharCodes(pdfBytes.take(4));
     expect(header, equals('%PDF'));
   });
+
+  test('GradesPdfService handles descriptive, null final_exam, and hidden certificate subjects', () async {
+    final student = Student(
+      id: '2',
+      name: 'طالب اختبار التصنيف',
+      grade: 'الصف السابع - أ',
+    );
+
+    const emptyMonth = MonthlyGrade(monthName: 'الشهر', homework: 0, attendance: 0, behavior: 0, oral: 0, written: 0);
+    final subjects = [
+      const SubjectGrade(
+        id: 'sub_basic_null',
+        studentId: '2',
+        subjectName: 'الرياضيات',
+        iconName: 'function',
+        subjectType: 'basic',
+        showInGradeSheet: true,
+        showInCertificate: true,
+        term1: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null),
+        term2: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null),
+      ),
+      const SubjectGrade(
+        id: 'sub_desc_visible',
+        studentId: '2',
+        subjectName: 'التربية الفنية',
+        iconName: 'book',
+        subjectType: 'descriptive',
+        showInGradeSheet: true,
+        showInCertificate: true,
+        term1: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null, descriptiveGrade: 'ممتاز'),
+        term2: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null),
+      ),
+      const SubjectGrade(
+        id: 'sub_desc_hidden',
+        studentId: '2',
+        subjectName: 'النشاط الحر',
+        iconName: 'book',
+        subjectType: 'descriptive',
+        showInGradeSheet: false,
+        showInCertificate: false,
+        term1: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null, descriptiveGrade: 'جيد'),
+        term2: TermGrade(month1: emptyMonth, month2: emptyMonth, month3: emptyMonth, termExam: null),
+      ),
+    ];
+
+    final pdfBytes = await GradesPdfService.generateReportCardPdf(
+      student: student,
+      subjects: subjects,
+      selectedTerm: 1,
+    );
+
+    expect(pdfBytes.isNotEmpty, true);
+    expect(String.fromCharCodes(pdfBytes.take(4)), equals('%PDF'));
+  });
 }

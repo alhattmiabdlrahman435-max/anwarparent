@@ -85,7 +85,24 @@ GoRouter appRouter(Ref ref) {
       ),
       GoRoute(
         path: '/grades',
-        builder: (context, state) => const GradesScreen(),
+        builder: (context, state) {
+          final qp = state.uri.queryParameters;
+          final termParam = int.tryParse(qp['term'] ?? '');
+          final monthRaw = qp['month'];
+          final int? monthParam = (monthRaw == null || monthRaw.isEmpty || monthRaw == 'final')
+              ? null
+              : int.tryParse(monthRaw);
+          final viewParam = int.tryParse(qp['view'] ?? '');
+          final formatParam = qp['format'];
+          return GradesScreen(
+            key: ValueKey(state.uri.toString()),
+            initialTerm: termParam,
+            initialMonth: monthParam,
+            hasInitialMonth: monthRaw != null && monthRaw.isNotEmpty,
+            initialViewMode: viewParam,
+            initialMonthlyFormat: formatParam,
+          );
+        },
       ),
       GoRoute(
         path: '/attendance',
