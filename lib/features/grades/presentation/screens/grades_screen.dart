@@ -452,14 +452,16 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     final subTextColor = isDark ? Colors.white70 : const Color(0xFF64748B);
 
     final termData = _selectedTerm == 1 ? subject.term1 : subject.term2;
+    final bool isMinisterial = _isMinisterialGrade(ref.read(currentChildProvider)?.grade ?? '');
+    final int finalMax = isMinisterial ? 80 : 30;
+    final int termMax = isMinisterial ? 100 : 50;
 
-    // Calculate percentage (total is out of 50 per term)
-    // to show as percentage out of 100%, we multiply by 2.
-    final percentage = (termData.total * 2)
+    final double pctValue = termMax > 0 ? (termData.total / termMax) * 100 : 0;
+    final percentage = pctValue
         .toStringAsFixed(1)
         .replaceAll('.0', '');
 
-    final bool isHigh = termData.total >= 40; // 80% and above
+    final bool isHigh = pctValue >= 80; // 80% and above
     final gradeColor = isHigh
         ? (isDark ? Colors.greenAccent : Colors.green)
         : (isDark ? Colors.orangeAccent : Colors.orange);
@@ -622,7 +624,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                           : termData.termExam!
                                 .toStringAsFixed(1)
                                 .replaceAll('.0', ''),
-                      '30',
+                      '$finalMax',
                       textColor,
                       subTextColor,
                     ),
@@ -653,7 +655,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                           Text(
                             termData.termExam == null
                                 ? 'غير مكتملة الرصد'
-                                : '${termData.total.toStringAsFixed(1).replaceAll('.0', '')} / 50',
+                                : '${termData.total.toStringAsFixed(1).replaceAll('.0', '')} / $termMax',
                             textDirection: termData.termExam == null
                                 ? TextDirection.rtl
                                 : TextDirection.ltr,
@@ -920,9 +922,11 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
       }
     }
 
+    final bool isMinisterial = _isMinisterialGrade(student.grade);
+    final double termMax = isMinisterial ? 100.0 : 50.0;
     final double maxTotal = isMonthly
         ? (subjectCount * 100.0)
-        : (subjectCount * 50.0);
+        : (subjectCount * termMax);
     final double overallPercentage = (!hasIncompleteBasic && maxTotal > 0)
         ? (totalObtained / maxTotal) * 100
         : 0.0;
@@ -1402,6 +1406,9 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     final basicSubjects = visibleSubjects.where((s) => !s.isDescriptive).toList();
     final descriptiveSubjects = visibleSubjects.where((s) => s.isDescriptive).toList();
     final orderedSubjects = [...basicSubjects, ...descriptiveSubjects];
+    final bool isMinisterial = _isMinisterialGrade(ref.read(currentChildProvider)?.grade ?? '');
+    final int finalMax = isMinisterial ? 80 : 30;
+    final int termMax = isMinisterial ? 100 : 50;
     return Column(
       children: [
         Container(
@@ -1413,9 +1420,9 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               topRight: Radius.circular(12),
             ),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Expanded(
+              const Expanded(
                 flex: 3,
                 child: Text(
                   'المادة',
@@ -1426,7 +1433,7 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
                   ),
                 ),
               ),
-              Expanded(
+              const Expanded(
                 flex: 2,
                 child: Text(
                   'المحصلة (20)',
@@ -1441,9 +1448,9 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               Expanded(
                 flex: 2,
                 child: Text(
-                  'النهائي (30)',
+                  'النهائي ($finalMax)',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
@@ -1453,16 +1460,16 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               Expanded(
                 flex: 2,
                 child: Text(
-                  'المجموع (50)',
+                  'المجموع ($termMax)',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
               ),
-              Expanded(
+              const Expanded(
                 flex: 2,
                 child: Text(
                   'التقدير',
@@ -1564,10 +1571,10 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
               final bool isIncomplete = termData.termExam == null;
               final appreciation = isIncomplete
                   ? 'غير مكتملة الرصد'
-                  : _getGradeAppreciation(termData.total);
+                  : _getGradeAppreciation(termData.total, termMax: termMax.toDouble());
               final appreciationColor = isIncomplete
                   ? Colors.orange
-                  : _getGradeAppreciationColor(termData.total, isDark);
+                  : _getGradeAppreciationColor(termData.total, isDark, termMax: termMax.toDouble());
 
               return Container(
                 padding: const EdgeInsets.symmetric(
@@ -2251,8 +2258,23 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     );
   }
 
-  String _getGradeAppreciation(double totalOutOf50) {
-    final double percentage = totalOutOf50 * 2;
+  static bool _isMinisterialGrade(String grade) {
+    final norm = grade
+        .trim()
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (norm.isEmpty) return false;
+    return norm.contains('تاسع') ||
+        norm.contains('ثالث ثانوي') ||
+        norm.contains('الثالث الثانوي') ||
+        norm.contains('الثالث ثانوي') ||
+        norm.contains('ثالث الثانوي');
+  }
+
+  String _getGradeAppreciation(double total, {double termMax = 50}) {
+    final double percentage = termMax > 0 ? (total / termMax) * 100 : 0;
     if (percentage >= 90) return 'ممتاز';
     if (percentage >= 80) return 'جيد جداً';
     if (percentage >= 65) return 'جيد';
@@ -2260,8 +2282,8 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     return 'ضعيف';
   }
 
-  Color _getGradeAppreciationColor(double totalOutOf50, bool isDark) {
-    final double percentage = totalOutOf50 * 2;
+  Color _getGradeAppreciationColor(double total, bool isDark, {double termMax = 50}) {
+    final double percentage = termMax > 0 ? (total / termMax) * 100 : 0;
     if (percentage >= 90)
       return isDark ? Colors.greenAccent : const Color(0xFF059669);
     if (percentage >= 80)
