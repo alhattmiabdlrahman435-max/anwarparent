@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/student_finance.dart';
@@ -30,19 +31,46 @@ class Finance extends _$Finance {
 
   Future<List<StudentFinanceSummary>> _loadFinanceForKids(List<Student> kids) async {
     final dio = ref.read(apiClientProvider);
+    Object? lastError;
+    int successCount = 0;
 
     final results = await Future.wait(
       kids.map((kid) async {
-        final response = await dio.get('finance/student/${kid.id}');
-        if (response.data != null && response.data['success'] == true) {
-          return StudentFinanceSummary.fromJson(
-            response.data['tuition'] ?? {},
-            response.data['payments'] ?? [],
+        try {
+          final response = await dio.get('finance/student/${kid.id}');
+          if (response.data != null && response.data['success'] == true) {
+            successCount++;
+            return StudentFinanceSummary.fromJson(
+              response.data['tuition'] ?? {},
+              response.data['payments'] ?? [],
+            );
+          }
+          successCount++;
+          return null;
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404) {
+            successCount++;
+            return null;
+          }
+          final serverMsg = e.response?.data is Map
+              ? e.response?.data['message']?.toString()
+              : null;
+          lastError = Exception(
+            serverMsg?.isNotEmpty == true
+                ? serverMsg
+                : (e.message ?? 'تعذر الاتصال بالخادم'),
           );
+          return null;
+        } catch (e) {
+          lastError = e;
+          return null;
         }
-        return null;
       }),
     );
+
+    if (successCount == 0 && lastError != null) {
+      throw lastError!;
+    }
 
     return results.whereType<StudentFinanceSummary>().toList();
   }

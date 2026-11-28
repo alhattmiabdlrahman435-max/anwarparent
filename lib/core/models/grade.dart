@@ -47,9 +47,10 @@ class SubjectGrade {
   final String studentId;
   final String subjectName;
   final String iconName;
-  final String subjectType; // 'basic' | 'descriptive'
+  final String subjectType; // 'basic' | 'descriptive' | 'internal'
   final bool showInGradeSheet;
   final bool showInCertificate;
+  final bool showInParent;
   final TermGrade term1;
   final TermGrade term2;
 
@@ -61,11 +62,14 @@ class SubjectGrade {
     this.subjectType = 'basic',
     this.showInGradeSheet = true,
     this.showInCertificate = true,
+    this.showInParent = true,
     required this.term1,
     required this.term2,
   });
 
   bool get isDescriptive => subjectType == 'descriptive';
+  bool get isInternal => subjectType == 'internal';
+  bool get countsInOfficialTotal => subjectType == 'basic';
 
   // Yearly total out of 100
   double get yearlyTotal => term1.total + term2.total;

@@ -223,10 +223,48 @@ class _FeesScreenState extends ConsumerState<FeesScreen> {
                       error: (err, stack) => [
                         Center(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 40.0),
-                            child: Text(
-                              'خطأ في تحميل البيانات المالية',
-                              style: TextStyle(color: AppColors.error),
+                            padding: const EdgeInsets.symmetric(vertical: 40.0, horizontal: 16.0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  color: AppColors.error,
+                                  size: 44,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'خطأ في تحميل البيانات المالية',
+                                  style: TextStyle(
+                                    color: AppColors.error,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  err.toString().replaceFirst('Exception: ', ''),
+                                  style: TextStyle(
+                                    color: subTextColor,
+                                    fontSize: 13,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                ElevatedButton.icon(
+                                  onPressed: () => ref.read(financeProvider.notifier).refresh(),
+                                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                                  label: const Text('إعادة المحاولة'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF062A5A),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

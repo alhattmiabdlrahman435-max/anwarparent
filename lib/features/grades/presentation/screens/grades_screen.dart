@@ -899,9 +899,10 @@ class _GradesScreenState extends ConsumerState<GradesScreen> {
     double totalObtained = 0.0;
     bool hasIncompleteBasic = false;
     final visibleCertSubjects = subjects
+        .where((s) => !(s.isInternal && !s.showInParent))
         .where((s) => isMonthly ? s.showInGradeSheet : s.showInCertificate)
         .toList();
-    final numericSubjects = visibleCertSubjects.where((s) => !s.isDescriptive).toList();
+    final numericSubjects = visibleCertSubjects.where((s) => s.countsInOfficialTotal).toList();
     final int subjectCount = numericSubjects.length;
 
     for (final s in numericSubjects) {

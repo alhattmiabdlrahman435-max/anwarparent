@@ -57,8 +57,11 @@ class GradesPdfService {
     final double subjectMax = isMinisterial ? 100.0 : 50.0;
     final double effectiveSubjectMax = isMonthly ? 100.0 : subjectMax;
 
-    final visibleSubjects = subjects.where((s) => isMonthly ? s.showInGradeSheet : s.showInCertificate).toList();
-    final numericSubjects = visibleSubjects.where((s) => !s.isDescriptive).toList();
+    final visibleSubjects = subjects
+        .where((s) => !(s.isInternal && !s.showInParent))
+        .where((s) => isMonthly ? s.showInGradeSheet : s.showInCertificate)
+        .toList();
+    final numericSubjects = visibleSubjects.where((s) => s.countsInOfficialTotal).toList();
     final descriptiveSubjects = visibleSubjects.where((s) => s.isDescriptive).toList();
 
     // Calculations (Round Half Up to integer for grades, 1 decimal place for percentage)

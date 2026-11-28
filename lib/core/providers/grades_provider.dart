@@ -125,6 +125,10 @@ class Grades extends _$Grades {
                 'basic';
             final showInGradeSheet = firstRecord['show_in_grade_sheet'] != false;
             final showInCertificate = firstRecord['show_in_certificate'] != false;
+            final showInParent = firstRecord['show_in_parent'] != false;
+            if (subjectType == 'internal' && !showInParent) {
+              return;
+            }
             final iconName = _getIconForSubject(subjectName);
             final term1Grade = _buildTermGrade(records, 'term1');
             final term2Grade = _buildTermGrade(records, 'term2');
@@ -138,6 +142,7 @@ class Grades extends _$Grades {
                 subjectType: subjectType,
                 showInGradeSheet: showInGradeSheet,
                 showInCertificate: showInCertificate,
+                showInParent: showInParent,
                 term1: term1Grade,
                 term2: term2Grade,
               ),
@@ -195,6 +200,10 @@ class Grades extends _$Grades {
                     'basic';
                 final showInGradeSheet = firstRecord['show_in_grade_sheet'] != false;
                 final showInCertificate = firstRecord['show_in_certificate'] != false;
+                final showInParent = firstRecord['show_in_parent'] != false;
+                if (subjectType == 'internal' && !showInParent) {
+                  return;
+                }
                 final iconName = _getIconForSubject(subjectName);
                 final term1Grade = _buildTermGrade(records, 'term1');
                 final term2Grade = _buildTermGrade(records, 'term2');
@@ -208,6 +217,7 @@ class Grades extends _$Grades {
                     subjectType: subjectType,
                     showInGradeSheet: showInGradeSheet,
                     showInCertificate: showInCertificate,
+                    showInParent: showInParent,
                     term1: term1Grade,
                     term2: term2Grade,
                   ),
