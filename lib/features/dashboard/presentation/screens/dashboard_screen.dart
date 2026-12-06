@@ -11,6 +11,7 @@ import '../../../../core/utils/constants.dart';
 import '../../../../core/widgets/student_avatar.dart';
 import '../../../../core/extensions/localization_extension.dart';
 import '../../../../core/providers/notifications_provider.dart';
+import '../../../../core/providers/in_app_messages_provider.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -27,6 +28,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (mounted) {
         ref.read(childrenProvider.notifier).refresh();
         ref.read(notificationsProvider.notifier).refresh();
+        ref.read(inAppMessagesProvider.notifier).triggerFirebaseEvent('dashboard_view');
       }
     });
   }

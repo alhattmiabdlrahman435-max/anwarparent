@@ -24,6 +24,8 @@ import 'package:go_router/go_router.dart';
 import 'core/network/pusher_service.dart';
 import 'core/services/homework_reminder_service.dart';
 import 'core/providers/homework_reminder_provider.dart';
+import 'core/providers/in_app_messages_provider.dart';
+import 'core/widgets/in_app_message_overlay.dart';
 
 final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
@@ -272,12 +274,22 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
     _listenToFcmForDataRefresh();
     // جدولة تذكيرات الواجبات غير المسلَّمة محلياً كلما تغيّرت الواجبات أو الإعدادات
     ref.listenManual(homeworkReminderSyncProvider, (_, _) {}, fireImmediately: true);
+    // جلب رسائل In-App Messaging بمجرد تسجيل دخول ولي الأمر
+    ref.listenManual(authProvider, (prev, next) {
+      if (next.value == true && prev?.value != true) {
+        Future.microtask(() => ref.read(inAppMessagesProvider.notifier).fetchActiveCampaigns(trigger: 'parent_logged_in'));
+      }
+    });
     // Fetch initial data immediately on launch
     Future.microtask(() => _refreshAllData());
 
     // Check if app was launched from a terminated state via a notification click
     FirebaseMessaging.instance.getInitialMessage().then((initialMessage) {
       if (initialMessage != null) {
+        if (initialMessage.data['kind'] == 'in_app_message') {
+          ref.read(inAppMessagesProvider.notifier).handleIncomingFcmData(initialMessage.data);
+          return;
+        }
         debugPrint('FCM Notification clicked from terminated state.');
         // Wait a short moment for the router to be fully ready
         Future.delayed(const Duration(milliseconds: 500), () {
@@ -319,6 +331,7 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
       ref.read(classSchedulesProvider.notifier).refresh();
       ref.read(absenceRequestsProvider.notifier).refresh();
       ref.read(financeProvider.notifier).refresh();
+      ref.read(inAppMessagesProvider.notifier).fetchActiveCampaigns(trigger: 'app_open');
     } catch (e) {
       debugPrint('[ParentApp] Error during background refresh: $e');
     }
@@ -368,6 +381,12 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
     // Single centralized FCM foreground listener.
     // Also shows local notification banner for heads-up display.
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (message.data['kind'] == 'in_app_message') {
+        debugPrint('[ParentApp] Firebase In-App Message data received.');
+        ref.read(inAppMessagesProvider.notifier).handleIncomingFcmData(message.data);
+        return;
+      }
+
       final type = message.data['type'] ?? '';
       debugPrint('[ParentApp] FCM data refresh triggered. type=$type');
 
@@ -407,6 +426,10 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
 
     // Also refresh and navigate on tap from background state
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      if (message.data['kind'] == 'in_app_message') {
+        ref.read(inAppMessagesProvider.notifier).handleIncomingFcmData(message.data);
+        return;
+      }
       final type = message.data['type'] ?? '';
       _refreshProviderByType(type);
       // Ensure we navigate to the correct screen
@@ -434,7 +457,7 @@ class _ParentAppState extends ConsumerState<ParentApp> with WidgetsBindingObserv
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(settings.fontSizeFactor),
           ),
-          child: child!,
+          child: InAppMessageOverlayHost(child: child!),
         );
       },
       localizationsDelegates: const [

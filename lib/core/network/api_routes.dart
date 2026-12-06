@@ -12,4 +12,8 @@ class ApiRoutes {
 
   // Attendance
   static String studentAttendance(String id) => 'attendance/student/$id';
+
+  // In-App Messaging
+  static const String activeInAppMessages = 'in-app-messages/active';
+  static String inAppMessageEvent(int id) => 'in-app-messages/$id/event';
 }
